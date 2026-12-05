@@ -1,0 +1,649 @@
+\documentclass[12pt,a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage{mathptmx}
+\usepackage{amsmath}
+\usepackage[a4paper,top=3.0cm,bottom=2.5cm,left=2.5cm,right=2.5cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{setspace}
+\usepackage{titlesec}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=black,
+    urlcolor=blue!70!black,
+    citecolor=black
+}
+
+% SBC Book Chapter styling (matching official SBC Book Chapter guidelines & Marco 1 accepted template)
+\renewcommand{\chaptername}{Chapter}
+\titleformat{\chapter}[display]
+  {\normalfont\bfseries\sffamily}
+  {\LARGE\chaptername\\[0.2cm]\fontsize{40}{44}\selectfont\thechapter}
+  {14pt}
+  {\LARGE\rmfamily\bfseries}
+\titlespacing*{\chapter}{0pt}{-10pt}{18pt}
+
+\titleformat{\section}{\normalfont\large\bfseries}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalfont\normalsize\bfseries}{\thesubsection.}{0.5em}{}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parindent}{1.25cm}
+\setlength{\parskip}{3pt}
+
+\lstdefinelanguage{SQLANSI}{
+  morekeywords={SELECT,FROM,JOIN,LEFT,INNER,ON,WHERE,GROUP,BY,ORDER,HAVING,AS,AND,OR,NOT,IN,EXISTS,
+                CREATE,TABLE,SCHEMA,DOMAIN,INDEX,DROP,ALTER,COLUMN,RESTART,WITH,INSERT,INTO,VALUES,
+                CONSTRAINT,PRIMARY,FOREIGN,KEY,REFERENCES,UNIQUE,CHECK,DEFAULT,NULL,TRUE,FALSE,
+                COUNT,SUM,AVG,MIN,MAX,ROUND,CAST,OVER,PARTITION,RANK,DISTINCT,GENERATED,ALWAYS,
+                IDENTITY,BEGIN,COMMIT,IS,ASC,DESC,DATE,TIMESTAMP,BIGINT,INTEGER,SMALLINT,VARCHAR,
+                CHAR,NUMERIC,BOOLEAN,LOCALTIMESTAMP,CURRENT_USER,EXTRACT,YEAR,DELETE,CASCADE},
+  sensitive=false,
+  morecomment=[l]{--},
+  morestring=[b]'
+}
+
+\lstset{
+  language=SQLANSI,
+  basicstyle=\ttfamily\scriptsize,
+  keywordstyle=\bfseries\color{blue!60!black},
+  commentstyle=\itshape\color{green!40!black},
+  stringstyle=\color{red!50!black},
+  frame=single,
+  rulecolor=\color{black!40},
+  backgroundcolor=\color{gray!5},
+  breaklines=true,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=6pt,
+  showstringspaces=false,
+  tabsize=2,
+  captionpos=b
+}
+
+\begin{document}
+\sloppy
+
+\chapter{EventOS: Readequação, Normalização, Consultas Analíticas e Otimização por Indexação}
+
+\begin{center}
+{\large Átila Garcia Ávila, Cleiton Ferreira de Jesus, Lincon de Jesus Brito, Thiago Coutinho Sousa Silva}\\[0.25cm]
+{\normalsize Instituto de Computação -- Universidade Federal da Bahia (UFBA)\\
+Salvador -- BA -- Brasil\\
+\texttt{\{atilagarcia12, cleitonferreira1994, linconbrito15\}@gmail.com, thiago.coutinho@ufba.br}}
+\end{center}
+
+\vspace{0.4cm}
+\begin{center}
+\textbf{\textit{Resumo}}
+\end{center}
+\begin{quote}\itshape\small
+Este capítulo apresenta a segunda etapa (Marco 2 -- OCRA) do projeto de banco de dados relacional \textbf{EventOS}, desenvolvido no âmbito da disciplina MATA60 (Bancos de Dados) da UFBA para a gestão integrada de eventos científicos promovidos pela SBTC. A partir do feedback detalhado da Entrega 1 (MIDB), elaborou-se um plano rigoroso de readequação e normalização abrangendo 1FN, 2FN, 3FN e BCNF, com eliminação dos loops de integridade apontados na avaliação anterior, introdução de tabelas de referência geográfica (\texttt{tbl\_pais} e \texttt{tbl\_uf}), preservação justificada das chaves estrangeiras compostas de fechamento de edição e da especialização disjunta de pagamentos, bem como reescrita integral dos artefatos em SQL ANSI portável (ISO/IEC 9075). As novas modelagens conceitual (notação de Peter Chen) e lógica foram produzidas nativamente no BrModelo 3.31 e materializadas no PostgreSQL 16.16 com 709.972 registros sintéticos distribuídos nas 43 tabelas. Em seguida, foram formuladas e validadas 50 consultas (30 intermediárias e 20 avançadas) rastreáveis aos requisitos RF1--RF30 e RE1--RE4. Por fim, selecionaram-se 20 consultas principais, cuja complexidade foi formalmente analisada e submetida a três planos distintos de otimização por indexação (chaves estrangeiras, filtros seletivos e índices compostos de cobertura), totalizando 1.600 execuções reais via \texttt{EXPLAIN ANALYZE}. Os resultados demonstram ganho progressivo consistente, alcançando speedup médio geral de 3,39x no Plano 3 (4,29x nas intermediárias e 2,49x nas avançadas, com pico de 19,86x na Q01).
+\end{quote}
+
+\begin{center}
+\textbf{\textit{Abstract}}
+\end{center}
+\begin{quote}\itshape\small
+This chapter presents the second milestone (OCRA) of the \textbf{EventOS} relational database project, designed for managing scientific events hosted by SBTC. Building upon the detailed evaluation feedback from Milestone 1 (MIDB), we designed a systematic refactoring and normalization plan covering 1NF, 2NF, 3NF, and BCNF. Key improvements include atomic decomposition of audit records, elimination of referential integrity loops identified in previous testing, introduction of geographic lookup tables (\texttt{tbl\_pais} and \texttt{tbl\_uf}), justified preservation of composite foreign keys for edition closure and disjoint payment specialization, and full compliance with portable ISO/IEC 9075 (ANSI SQL). Updated conceptual (Peter Chen notation) and logical schemas were natively produced in BrModelo 3.31 and deployed in PostgreSQL 16.16 with 709,972 synthetic records across all 43 tables. Fifty SQL queries (30 intermediate and 20 advanced) were formulated and validated against requirements RF1--RF30 and RE1--RE4. Finally, 20 representative queries were analyzed regarding execution complexity and benchmarked across three indexing optimization plans against an unindexed baseline over 1,600 real \texttt{EXPLAIN ANALYZE} runs. Results confirm consistent progressive gains, reaching an overall average speedup of 3.39x under Plan 3 (4.29x for intermediate and 2.49x for advanced queries, peaking at 19.86x on Q01).
+\end{quote}
+
+% =============================================================================
+\section{Introdução}
+% =============================================================================
+O sistema de informação \textbf{EventOS} foi concebido para centralizar o ciclo de vida de eventos científicos da Sociedade Brasileira de Tecnologia e Computação (SBTC), abrangendo eventos e edições (incluindo eventos co-localizados), cadastro de participantes, vínculos institucionais, períodos de associação à SBTC, categorias, faixas de preço, modalidades combo, validação documental, atividades com capacidade limitada, lista de espera, avaliações, patrocínios, trabalhos científicos, cobertura financeira, pagamentos especializados, reembolsos, credenciamento, presença, certificação, termos de consentimento e auditoria administrativa.
+
+No Marco 1 (MIDB), o banco de dados inicial foi implantado, porém a ficha de avaliação apontou lacunas críticas que orientaram integralmente esta Entrega 2 (OCRA): (i) ausência do modelo lógico e incompletude do diagrama conceitual no BrModelo; (ii) falha na execução modular dos scripts DDL por dependência do domínio \texttt{dm\_pais} fora do caminho de busca; (iii) violações de portabilidade SQL ANSI (uso de \texttt{COPY}, \texttt{setval}, \texttt{TEXT}, \texttt{JSONB}, \texttt{IF NOT EXISTS} e comandos restritos ao PostgreSQL 18); (iv) tabelas vazias no povoamento (\texttt{tbl\_pagamento\_boleto} e \texttt{tbl\_pagamento\_institucional}); (v) loops de integridade referencial em \texttt{tbl\_aceite\_termo} (testes E10-I1/E10-U1) e \texttt{tbl\_item\_financeiro} (teste E10-I2); e (vi) rastreabilidade incompleta dos requisitos RF23--RF30.
+
+Conforme o \textbf{Barema Atualizado do Marco 2}, este capítulo organiza-se de forma a atender integralmente aos três pilares de avaliação (P1: Readequação e Normalização; P2: 50 Consultas Intermediárias e Avançadas; P3: Otimização com 3 Planos de Indexação e Análise Estatística de Desempenho) e a todas as nove regras de conformidade da disciplina. O restante do texto está estruturado em: Seção 1.2 (Plano de Readequação e Normalização), Seção 1.3 (Novas Modelagens Conceitual e Lógica no BrModelo e Novo Banco de Dados), Seção 1.4 (As 50 Consultas e Rastreabilidade), Seção 1.5 (Seleção, Complexidade e Três Planos de Indexação), Seção 1.6 (Análise Experimental de Desempenho), Seção 1.7 (Anexos e Guia de Reprodução) e Seção 1.8 (Considerações Finais).
+
+% =============================================================================
+\section{Plano de Readequação e Normalização (P1)}
+% =============================================================================
+\subsection{Endereçamento Sistemático do Feedback do Marco 1}
+Cada apontamento registrado na ficha de avaliação do Marco 1 foi convertido em uma ação corretiva verificável na base do Marco 2, conforme sintetizado na Tabela~\ref{tab:feedback_m1}.
+
+\begin{table}[H]
+\centering
+\caption{Mapeamento entre os apontamentos da avaliação do Marco 1 e as correções efetivadas no Marco 2.}
+\label{tab:feedback_m1}
+\scriptsize
+\begin{tabular}{p{3.0cm}p{5.5cm}p{6.0cm}}
+\toprule
+\textbf{Item / Regra} & \textbf{Apontamento no Marco 1} & \textbf{Correção Efetivada no Marco 2} \\
+\midrule
+Regra 1 / P2[Q1] & Modelo lógico não entregue; MER parcial sem refletir todas as relações físicas. & Novos modelos Conceitual (Peter Chen) e Lógico (43 tabelas) gerados nativamente no BrModelo 3.31 (\texttt{.brM3} + PNG legível). \\
+Regra 4 & Relatório precisava manter padrão Capítulo de Livro da SBC. & Relatório do Marco 2 redigido e compilado no modelo oficial de Capítulo de Livro da SBC. \\
+Regra 5 & DDL modular falhava em \texttt{01\_ddl\_01\_pessoas.sql} (\texttt{dm\_pais} inexistente); backup exigia PG 18. & Qualificação explícita \texttt{eventos.<objeto>} em todos os 12 scripts DDL e no povoamento; testado em sessões separadas no PG 16.16. \\
+Regra 6 (SQL ANSI) & Uso vedado de \texttt{COPY}, \texttt{setval}, \texttt{TEXT}, \texttt{JSONB}, \texttt{IF NOT EXISTS} e dependência de Cypress/Node. & 100\% ISO/IEC 9075: \texttt{VARCHAR(n)}, colunas atômicas, \texttt{INSERT INTO ... VALUES}, \texttt{ALTER TABLE ... RESTART WITH}; zero scripts externos. \\
+P2[Q1] (Povoamento) & \texttt{tbl\_pagamento\_boleto} e \texttt{tbl\_pagamento\_institucional} vazias (0 linhas). & Todas as 43 tabelas populadas (709.972 registros; 11.345 boletos e 9.016 pagamentos institucionais; 22 tabelas com $\ge$ 5.000 linhas). \\
+P2[Q2] (E10-I1/U1) & Loop em \texttt{tbl\_aceite\_termo} aceitou pessoa 10012 na inscrição 10011. & Remoção de \texttt{ce\_pessoa} (3FN) e obrigatoriedade de \texttt{ce\_inscricao NOT NULL}. \\
+P2[Q2] (E10-I2) & \texttt{tbl\_item\_financeiro} aceitou item da inscrição 10011 ligado à atividade da inscrição 10012. & FKs compostas \texttt{(ce\_inscricao\_atividade, ce\_inscricao)}, \texttt{(ce\_trabalho, ce\_inscricao)} e \texttt{(ce\_uso\_beneficio, ce\_inscricao)}. \\
+P2[Q2] (E10-B1/B2) & FKs compostas de edição em inscrição e certificado foram elogiadas. & Preservadas integralmente e expandidas para \texttt{tbl\_cancelamento} e especialização disjunta de pagamentos. \\
+P1[Q3] (Matriz RF) & Matriz omitia RF23--RF30 e agrupava requisitos sem vincular restrições SQL. & Matriz completa e individualizada (RF1--RF30 e RE1--RE4) vinculando tabelas e restrições declarativas. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Aplicação Formal das Estratégias de Normalização (1FN, 2FN, 3FN e BCNF)}
+Com base na teoria de dependências funcionais e formas normais de Codd, Elmasri e Navathe~\cite{elmasri2016} e Silberschatz et al.~\cite{silberschatz2020}, todas as relações do esquema foram auditadas progressivamente da 1FN até a Forma Normal de Boyce-Codd (BCNF):
+
+\begin{enumerate}
+\item \textbf{Primeira Forma Normal (1FN -- Atomicidade):} Toda relação deve possuir apenas atributos atômicos e indivisíveis. No Marco 1, \texttt{tbl\_auditoria} violava a 1FN ao encapsular múltiplos pares chave-valor nas colunas \texttt{ds\_dados\_anteriores} e \texttt{ds\_dados\_novos} do tipo não portável \texttt{JSONB}, além de omitir a chave estrangeira para \texttt{tbl\_usuario\_admin}. No Marco 2, esses campos foram decompostos nos atributos atômicos \texttt{nm\_campo\_alterado VARCHAR(63)}, \texttt{vl\_anterior VARCHAR(2000)} e \texttt{vl\_novo VARCHAR(2000)}, com inclusão de \texttt{fk\_auditoria\_usuario} (RF25, RE4). Todas as demais colunas \texttt{TEXT} do Marco 1 (\texttt{ds\_evento}, \texttt{ds\_papel}, \texttt{ds\_categoria}, \texttt{ds\_termo}) foram convertidas para \texttt{VARCHAR(n)} em conformidade com ISO/IEC 9075.
+
+\item \textbf{Segunda Forma Normal (2FN -- Eliminação de Dependências Parciais):} Uma relação em 1FN está em 2FN quando todo atributo não-chave depende funcionalmente da chave primária inteira. Nas quatro tabelas de chave primária composta do esquema -- \texttt{tbl\_comissao\_organizadora} \texttt{(ce\_edicao, ce\_pessoa, ce\_papel)}, \texttt{tbl\_acesso\_categoria\_edicao} \texttt{(ce\_categoria, ce\_edicao)}, \texttt{tbl\_atividade\_categoria} \texttt{(ce\_atividade, ce\_categoria)} e \texttt{tbl\_autoria} \texttt{(ce\_trabalho, ce\_pessoa)} -- verificou-se dependência funcional plena de todos os atributos não-chave (\texttt{dt\_inicio\_atuacao}, \texttt{dt\_fim\_atuacao}, \texttt{nr\_ordem\_autoria}, \texttt{ind\_autor\_correspondente}). Nas tabelas com chave substituta unitária (\texttt{cp\_id\_*}), a 2FN é satisfeita por definição, e as chaves candidatas naturais (\texttt{UNIQUE}) foram verificadas para garantir ausência de dependências parciais ocultas.
+
+\item \textbf{Terceira Forma Normal (3FN) e BCNF -- Eliminação de Dependências Transitivas e Loops:} Uma relação está em 3FN (e BCNF) quando todo determinante não trivial é superchave. Identificaram-se e corrigiram-se três anomalias concretas do Marco 1:
+\begin{itemize}
+\item \textit{Eliminação da dependência transitiva em \texttt{tbl\_aceite\_termo} (RF23):} No Marco 1, existia a cadeia $\texttt{cp\_id\_aceite} \rightarrow \texttt{ce\_inscricao} \rightarrow \texttt{ce\_pessoa}$, violando a 3FN e permitindo a anomalia de inserção/atualização demonstrada pelo professor nos testes E10-I1 e E10-U1. A coluna redundante \texttt{ce\_pessoa} foi removida e \texttt{ce\_inscricao} tornou-se \texttt{NOT NULL}, garantindo unicidade da autoria do aceite via \texttt{tbl\_inscricao}.
+\item \textit{Normalização geográfica em 3FN (\texttt{tbl\_pais} e \texttt{tbl\_uf}) (RF3, RF16, RF26.xi):} No Marco 1, códigos de país e UF eram mantidos sem integridade referencial em \texttt{tbl\_pessoa}, \texttt{tbl\_instituicao} e \texttt{tbl\_edicao\_evento}, permitindo códigos inválidos e ocultando a dependência funcional $\texttt{uf} \rightarrow (\texttt{ce\_pais}, \texttt{nm\_uf}, \texttt{nm\_regiao})$. A criação de \texttt{tbl\_pais} e \texttt{tbl\_uf} (com \texttt{fk\_uf\_pais} e FKs nas três entidades) garante integridade de domínio em BCNF e viabiliza consultas analíticas por região.
+\item \textit{Fechamento de loops em \texttt{tbl\_item\_financeiro} (teste E10-I2) e \texttt{tbl\_cancelamento} (RF12, RF15):} No Marco 1, \texttt{tbl\_item\_financeiro} armazenava \texttt{ce\_inscricao} paralelamente a \texttt{ce\_inscricao\_atividade}, \texttt{ce\_trabalho} e \texttt{ce\_uso\_beneficio} sem vincular a mesma inscrição, permitindo o erro E10-I2. Adicionaram-se as superchaves \texttt{uq\_insativ\_inscricao} em \texttt{tbl\_inscricao\_atividade} e \texttt{uq\_uso\_beneficio\_inscricao} em \texttt{tbl\_uso\_beneficio}, fechando os caminhos com chaves estrangeiras compostas em \texttt{tbl\_item\_financeiro} (\texttt{fk\_item\_insativ}, \texttt{fk\_item\_cobertura}, \texttt{fk\_item\_uso\_beneficio}) e em \texttt{tbl\_cancelamento} (\texttt{fk\_cancelamento\_insativ}).
+\end{itemize}
+
+\item \textbf{Exceções Controladas e Justificadas por Requisitos de Negócio:}
+\begin{itemize}
+\item \textit{Propagação de \texttt{ce\_edicao} com FKs compostas (\texttt{tbl\_preco\_inscricao}, \texttt{tbl\_inscricao}, \texttt{tbl\_cobertura\_trabalho}, \texttt{tbl\_certificado}):} Mantida deliberadamente como fechamento declarativo de edição em SQL ANSI puro (sem depender de triggers proprietárias), assegurando os bloqueios elogiados no Marco 1 (E10-B1 e E10-B2) e impedindo combinações entre categorias, faixas, trabalhos e atividades de edições distintas.
+\item \textit{Especialização disjunta total em pagamentos (\texttt{tbl\_pagamento\_cartao}, \texttt{tbl\_pagamento\_boleto}, \texttt{tbl\_pagamento\_institucional}):} Cada subclasse tem chave primária unitária \texttt{ce\_pagamento} (satisfazendo BCNF internamente) e propaga o discriminador \texttt{tp\_pagamento} via FK composta \texttt{(ce\_pagamento, tp\_pagamento)} aliada a restrição \texttt{CHECK}, impedindo declarativamente que um pagamento do tipo \texttt{BOLETO} possua registro na subclasse de cartão.
+\item \textit{Atributos de histórico e concorrência (RF11, RF27, RF29):} \texttt{tbl\_inscricao.vl\_total\_inscricao} e \texttt{tbl\_cancelamento.pc\_reembolso\_aplicado} preservam o retrato financeiro vigente no ato da operação (RF27), imune a reajustes futuros; \texttt{tbl\_atividade.nr\_vagas\_ocupadas} sustenta a restrição declarativa \texttt{CHECK (nr\_vagas\_ocupadas <= nr\_capacidade)} (RF11/RF29); e \texttt{tbl\_edicao\_evento.ano\_edicao} (explicitamente exigido na especificação) é travado contra divergências por \texttt{CHECK (EXTRACT(YEAR FROM dt\_inicio\_evento) = ano\_edicao)}.
+\end{itemize}
+\end{enumerate}
+
+\subsection{Rastreabilidade Completa entre Requisitos, Tabelas e Restrições}
+Em atendimento direto ao feedback do item P1[Q3] do Marco 1, a Tabela~\ref{tab:matriz_rf} relaciona individualmente todos os 30 requisitos funcionais originais (RF1--RF30) e os 4 requisitos estendidos (RE1--RE4) às respectivas tabelas, mecanismos SQL ANSI e enquadramento de normalização.
+
+{\scriptsize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\_}{\textunderscore\allowbreak}
+\begin{longtable}{>{\raggedright\arraybackslash}p{1.0cm}>{\raggedright\arraybackslash}p{4.4cm}>{\raggedright\arraybackslash}p{5.3cm}>{\raggedright\arraybackslash}p{4.0cm}}
+\caption{Matriz sistemática completa de rastreabilidade entre requisitos (RF1--RF30, RE1--RE4), tabelas e garantias declarativas.}
+\label{tab:matriz_rf} \\
+\toprule
+\textbf{Req.} & \textbf{Tabelas Envolvidas} & \textbf{Restrições / Mecanismos SQL ANSI} & \textbf{Normalização / Nota} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Req.} & \textbf{Tabelas Envolvidas} & \textbf{Restrições / Mecanismos SQL ANSI} & \textbf{Normalização / Nota} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+RF1 & \texttt{tbl\_evento}, \texttt{tbl\_edicao\_evento} & \texttt{uq\_evento\_sigla}, \texttt{uq\_edicao\_ano}, \texttt{ck\_edicao\_periodo}, \texttt{ck\_edicao\_ano} & BCNF (\texttt{ds\_evento} em \texttt{VARCHAR}) \\
+RF2 & \texttt{tbl\_edicao\_evento}, \texttt{tbl\_acesso\_categoria\_edicao} & Auto-FK \texttt{fk\_edicao\_agregadora}, \texttt{ck\_edicao\_nao\_agrega\_si}, PK composta & 2FN/BCNF (acesso co-localizado) \\
+RF3 & \texttt{tbl\_pessoa}, \texttt{tbl\_pais}, \texttt{tbl\_uf} & \texttt{uq\_pessoa\_cpf}, \texttt{uq\_pessoa\_email}, \texttt{uq\_pessoa\_passaporte}, \texttt{ck\_pessoa\_documento} & 3FN/BCNF (FKs geográficas) \\
+RF4 & \texttt{tbl\_associacao\_sbtc} & \texttt{uq\_associacao\_inicio}, \texttt{ck\_associacao\_periodo}, \texttt{fk\_associacao\_pessoa} & BCNF (histórico por vigência) \\
+RF5 & \texttt{tbl\_categoria\_inscricao} & \texttt{fk\_categoria\_edicao}, \texttt{uq\_categoria\_nome}, \texttt{uq\_categoria\_edicao} & BCNF (escopo por edição) \\
+RF6 & \texttt{tbl\_faixa\_inscricao}, \texttt{tbl\_preco\_inscricao} & \texttt{uq\_faixa\_ordem}, \texttt{ck\_faixa\_periodo}, FKs compostas de edição & Propagação controlada (edição) \\
+RF7 & \texttt{tbl\_modalidade\_inscricao}, \texttt{tbl\_preco\_inscricao} & \texttt{ck\_modalidade\_associacao}, separação \texttt{vl\_inscricao} / \texttt{vl\_associacao} & BCNF (4 modalidades reais) \\
+RF8 & \texttt{tbl\_documento\_comprovacao} & \texttt{ck\_documento\_status}, \texttt{ck\_documento\_analise}, \texttt{ck\_documento\_rejeicao} & BCNF (preserva tentativas) \\
+RF9 & \texttt{tbl\_inscricao}, \texttt{tbl\_historico\_status\_inscricao} & \texttt{ck\_inscricao\_status}, \texttt{ck\_historico\_status}, FKs compostas (E10-B1) & BCNF + fechamento de edição \\
+RF10 & \texttt{tbl\_atividade}, \texttt{tbl\_atividade\_categoria}, \texttt{tbl\_inscricao\_atividade} & \texttt{uq\_inscricao\_atividade}, \texttt{uq\_insativ\_inscricao}, \texttt{ck\_insativ\_cancelamento} & BCNF (habilita fechamento E10-I2) \\
+RF11 & \texttt{tbl\_atividade} & \texttt{ck\_atividade\_capacidade}, \texttt{ck\_atividade\_ocupacao} & Exceção controlada (\texttt{nr\_vagas\_ocupadas}) \\
+RF12 & \texttt{tbl\_item\_financeiro} & \texttt{ck\_item\_origem}, \texttt{ck\_item\_sinal}, FKs compostas (bloqueia E10-I2) & 3FN + fechamento de loops \\
+RF13 & \texttt{tbl\_pagamento} & \texttt{ck\_pagamento\_status}, \texttt{ck\_pagamento\_valor}, \texttt{ck\_pagamento\_confirmacao} & BCNF (múltiplas tentativas) \\
+RF14 & \texttt{tbl\_pagamento\_cartao}, \texttt{\_boleto}, \texttt{\_institucional} & FKs compostas \texttt{(ce\_pagamento, tp\_pagamento)} + \texttt{CHECK} discriminador & BCNF + especialização disjunta \\
+RF15 & \texttt{tbl\_politica\_reembolso}, \texttt{tbl\_cancelamento} & \texttt{fk\_cancelamento\_insativ} composta, \texttt{uq\_cancelamento\_item} & Loop fechado + snapshot RF27 \\
+RF16 & \texttt{tbl\_instituicao}, \texttt{tbl\_vinculo\_institucional}, \texttt{tbl\_uf} & \texttt{fk\_instituicao\_uf}, \texttt{uq\_vinculo}, \texttt{ck\_vinculo\_periodo} & 3FN/BCNF (vínculo temporal) \\
+RF17 & \texttt{tbl\_beneficio\_institucional}, \texttt{tbl\_uso\_beneficio} & \texttt{ck\_beneficio\_limites}, \texttt{uq\_uso\_inscricao}, \texttt{uq\_uso\_beneficio\_inscricao} & BCNF (evita consumo duplicado) \\
+RF18 & \texttt{tbl\_trabalho}, \texttt{tbl\_autoria} & \texttt{uq\_trabalho\_externo}, PK composta \texttt{(ce\_trabalho, ce\_pessoa)}, \texttt{uq\_autoria\_ordem} & 2FN/BCNF \\
+RF19 & \texttt{tbl\_cobertura\_trabalho}, \texttt{tbl\_edicao\_evento} & FKs compostas de edição, \texttt{uq\_cobertura}, \texttt{qt\_max\_trabalhos\_inscricao} & Propagação controlada (edição) \\
+RF20 & \texttt{tbl\_credenciamento} & \texttt{uq\_credenciamento (ce\_inscricao)}, \texttt{fk\_credenciamento\_usuario} & BCNF \\
+RF21 & \texttt{tbl\_presenca} & \texttt{uq\_presenca}, \texttt{ck\_presenca\_origem} & BCNF (múltiplas sessões) \\
+RF22 & \texttt{tbl\_certificado} & \texttt{uq\_certificado\_validacao}, \texttt{ck\_certificado\_tipo}, FKs compostas (E10-B2) & BCNF + fechamento de edição \\
+RF23 & \texttt{tbl\_termo}, \texttt{tbl\_aceite\_termo} & \texttt{uq\_termo\_versao}, \texttt{uq\_aceite\_inscricao}, \texttt{ce\_inscricao NOT NULL} & 3FN (removeu \texttt{ce\_pessoa}, E10-I1) \\
+RF24 & \texttt{tbl\_papel\_organizacao}, \texttt{tbl\_comissao\_organizadora} & PK composta \texttt{(ce\_edicao, ce\_pessoa, ce\_papel)}, \texttt{ck\_comissao\_periodo} & 2FN/BCNF \\
+RF25 & \texttt{tbl\_auditoria} & Colunas atômicas \texttt{nm\_campo\_alterado}, \texttt{vl\_anterior}, \texttt{vl\_novo}, \texttt{fk\_auditoria\_usuario} & 1FN/BCNF (removeu \texttt{JSONB}) \\
+RF26 & Consultas Q01--Q50 (itens i a xii) & Agregações, janelas \texttt{OVER()}, subconsultas \texttt{EXISTS}/\texttt{NOT EXISTS} & Atendido integralmente em P2 \\
+RF27 & \texttt{tbl\_preco\_inscricao}, \texttt{tbl\_inscricao}, \texttt{tbl\_cancelamento} & Vigências temporais e snapshots de valores/percentuais aplicados & Imutabilidade histórica \\
+RF28 & Todas as 43 tabelas & Domínios \texttt{dm\_*}, PKs, FKs simples/compostas, \texttt{UNIQUE} e \texttt{CHECK} & Validado em \texttt{07\_testes\_integridade.sql} \\
+RF29 & \texttt{tbl\_atividade}, \texttt{tbl\_inscricao\_atividade}, \texttt{tbl\_lista\_espera} & \texttt{ck\_atividade\_ocupacao} + suporte a controle transacional de vagas & Integridade de capacidade \\
+RF30 & \texttt{tbl\_pessoa}, \texttt{tbl\_documento\_comprovacao}, \texttt{tbl\_aceite\_termo} & \texttt{ind\_anonimizada}, \texttt{ck\_pessoa\_anonimizacao}, hash SHA-256 de arquivos & Anonimização sem perda contábil \\
+RE1 & \texttt{tbl\_patrocinio} & \texttt{uq\_patrocinio (ce\_edicao, ce\_instituicao)}, \texttt{ck\_patrocinio\_cota} & BCNF (extensão patrocínios) \\
+RE2 & \texttt{tbl\_lista\_espera} & \texttt{uq\_lista\_espera}, \texttt{ck\_espera\_status}, \texttt{ck\_espera\_convocacao} & BCNF (extensão fila de espera) \\
+RE3 & \texttt{tbl\_avaliacao\_atividade} & \texttt{uq\_avaliacao (ce\_inscricao\_atividade)}, \texttt{ck\_avaliacao\_nota (1..5)} & BCNF (extensão avaliações) \\
+RE4 & \texttt{tbl\_usuario\_admin}, \texttt{tbl\_auditoria} & \texttt{uq\_usuario\_admin\_login}, \texttt{ck\_usuario\_admin\_perfil}, \texttt{fk\_auditoria\_usuario} & BCNF (extensão gestão admin) \\
+\end{longtable}
+}
+
+% =============================================================================
+\section{Novas Modelagens e Novo Banco de Dados}
+% =============================================================================
+\subsection{Modelagem Conceitual Atualizada (Peter Chen -- BrModelo 3.31)}
+Para atender rigorosamente às Regras 1 e 3 e ao item P1[Q2], toda a modelagem conceitual foi reconstruída nativamente no \textbf{BrModelo 3.31} segundo a notação clássica de Peter Chen~\cite{chen1976} (retângulos para entidades, losangos para relacionamentos, círculos preenchidos para atributos identificadores, círculos abertos para atributos descritivos, cardinalidades explícitas e triângulo de especialização total e disjunta). Diferentemente do diagrama anterior, nenhum atributo de chave estrangeira (\texttt{ce\_*}) foi indevidamente incluído no nível conceitual, e os diagramas foram modularizados em três visões de alta resolução para legibilidade plena (Figuras~\ref{fig:mer1}, \ref{fig:mer2} e \ref{fig:mer3}), estando todos os arquivos nativos \texttt{.brM3} disponíveis na pasta \texttt{Marco 02/Modelagem/}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/Modelo_Conceitual_Modulo1_Pessoas_Eventos.png}
+\caption{Modelo Conceitual (Peter Chen -- BrModelo 3.31) -- Módulo 1: Localização em 3FN (\texttt{PAIS}/\texttt{UF}), Pessoas, Usuários Administrativos, Associação SBTC, Instituições, Eventos, Edições (auto-relacionamento \texttt{Agrega}), Comissão Organizadora e Patrocínios.}
+\label{fig:mer1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/Modelo_Conceitual_Modulo2_Inscricoes_Governanca.png}
+\caption{Modelo Conceitual (Peter Chen -- BrModelo 3.31) -- Módulo 2: Categorias, Faixas, Modalidades, Preços, Inscrições, Histórico de Status, Documentos, Termos e \texttt{ACEITE\_TERMO} (3FN sem loop com \texttt{PESSOA}), Benefícios e \texttt{AUDITORIA} (1FN atômica ligada a \texttt{USUARIO\_ADMIN}).}
+\label{fig:mer2}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/Modelo_Conceitual_Modulo3_Atividades_Financeiro_Certificados.png}
+\caption{Modelo Conceitual (Peter Chen -- BrModelo 3.31) -- Módulo 3: Atividades, Matrículas, Lista de Espera, Avaliações, Trabalhos, Cobertura, Itens Financeiros, Cancelamento/Política de Reembolso, Especialização Total Disjunta (\texttt{t, d}) de \texttt{PAGAMENTO}, Credenciamento, Presença e Certificados.}
+\label{fig:mer3}
+\end{figure}
+
+\subsection{Modelagem Lógica Atualizada (Relacional -- BrModelo 3.31)}
+A modelagem lógica, ausente no Marco 1, foi produzida integralmente no BrModelo 3.31 refletindo 1-para-1 todas as \textbf{43 tabelas} do esquema físico normalizado, com chaves primárias, chaves estrangeiras, restrições \texttt{UNIQUE}, tipos SQL ANSI e relacionamentos (Figuras~\ref{fig:log1}, \ref{fig:log2} e \ref{fig:log3}). O arquivo integrado contendo as 43 tabelas (\texttt{Modelo\_Logico\_Completo\_EventOS\_Marco2.brM3} e \texttt{.png}) também integra os anexos do repositório.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/Modelo_Logico_Modulo1_Pessoas_Eventos.png}
+\caption{Modelo Lógico (BrModelo 3.31) -- Módulo 1: Pessoas, Localização em 3FN (\texttt{tbl\_pais}/\texttt{tbl\_uf}), Instituições, Eventos, Edições, Comissão e Patrocínios.}
+\label{fig:log1}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/Modelo_Logico_Modulo2_Inscricoes_Governanca.png}
+\caption{Modelo Lógico (BrModelo 3.31) -- Módulo 2: Precificação, Inscrições, Documentos, Benefícios, Termos (3FN) e Auditoria (1FN).}
+\label{fig:log2}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{figuras/Modelo_Logico_Modulo3_Atividades_Financeiro_Certificados.png}
+\caption{Modelo Lógico (BrModelo 3.31) -- Módulo 3: Atividades, Trabalhos, Itens Financeiros (loops fechados), Pagamentos Especializados, Reembolsos, Credenciamento, Presença e Certificados.}
+\label{fig:log3}
+\end{figure}
+
+\subsection{Implantação Física em SQL ANSI, Povoamento e Validação de Integridade}
+O novo esquema físico foi materializado em 12 scripts DDL modulares (\texttt{01\_ddl\_00\_schema.sql} a \texttt{01\_ddl\_11\_auditoria.sql}) e em um script DDL unificado (\texttt{01\_ddl\_completo.sql}), todos escritos em conformidade estrita com o padrão ISO/IEC 9075 (SQL ANSI)~\cite{iso9075}, eliminando integralmente \texttt{TEXT}, \texttt{JSONB}, \texttt{IF NOT EXISTS} e \texttt{SET search\_path}. O Listing~\ref{lst:ddl_norm} ilustra trechos centrais das tabelas normalizadas e do fechamento do loop E10-I2.
+
+\begin{lstlisting}[caption={Trecho dos scripts DDL normalizados em SQL ANSI (1FN, 3FN e fechamento do loop E10-I2).},label={lst:ddl_norm}]
+CREATE TABLE eventos.tbl_auditoria (
+    cp_id_auditoria     BIGINT GENERATED BY DEFAULT AS IDENTITY,
+    nm_tabela           VARCHAR(63) NOT NULL,
+    cd_registro         VARCHAR(40) NOT NULL,
+    tp_operacao         VARCHAR(6) NOT NULL,
+    dt_operacao         TIMESTAMP NOT NULL DEFAULT LOCALTIMESTAMP,
+    ce_usuario          BIGINT,
+    nm_usuario_banco    VARCHAR(63) NOT NULL DEFAULT CURRENT_USER,
+    nm_campo_alterado   VARCHAR(63),
+    vl_anterior         VARCHAR(2000),
+    vl_novo             VARCHAR(2000),
+    CONSTRAINT pk_auditoria PRIMARY KEY (cp_id_auditoria),
+    CONSTRAINT fk_auditoria_usuario FOREIGN KEY (ce_usuario)
+        REFERENCES eventos.tbl_usuario_admin (cp_id_usuario),
+    CONSTRAINT ck_auditoria_operacao CHECK (tp_operacao IN ('INSERT','UPDATE','DELETE'))
+);
+
+CREATE TABLE eventos.tbl_aceite_termo (
+    cp_id_aceite        BIGINT GENERATED BY DEFAULT AS IDENTITY,
+    ce_termo            BIGINT NOT NULL,
+    ce_inscricao        BIGINT NOT NULL,
+    ind_aceito          BOOLEAN NOT NULL,
+    dt_resposta         TIMESTAMP NOT NULL DEFAULT LOCALTIMESTAMP,
+    CONSTRAINT pk_aceite_termo PRIMARY KEY (cp_id_aceite),
+    CONSTRAINT fk_aceite_termo FOREIGN KEY (ce_termo) REFERENCES eventos.tbl_termo (cp_id_termo),
+    CONSTRAINT fk_aceite_inscricao FOREIGN KEY (ce_inscricao) REFERENCES eventos.tbl_inscricao (cp_id_inscricao),
+    CONSTRAINT uq_aceite_inscricao UNIQUE (ce_termo, ce_inscricao)
+);
+
+-- Fechamento do loop E10-I2 em tbl_item_financeiro via FKs compostas:
+-- CONSTRAINT fk_item_insativ FOREIGN KEY (ce_inscricao_atividade, ce_inscricao)
+--     REFERENCES eventos.tbl_inscricao_atividade (cp_id_inscricao_atividade, ce_inscricao)
+-- CONSTRAINT fk_item_cobertura FOREIGN KEY (ce_trabalho, ce_inscricao)
+--     REFERENCES eventos.tbl_cobertura_trabalho (ce_trabalho, ce_inscricao)
+-- CONSTRAINT fk_item_uso_beneficio FOREIGN KEY (ce_uso_beneficio, ce_inscricao)
+--     REFERENCES eventos.tbl_uso_beneficio (cp_id_uso_beneficio, ce_inscricao)
+\end{lstlisting}
+
+Para o povoamento, eliminou-se completamente a dependência de Cypress/Node e o uso de \texttt{COPY}/\texttt{setval}: o script \texttt{02\_dml\_povoamento.sql} (também consolidado com o DDL em \texttt{eventOs\_backup.sql}) utiliza exclusivamente comandos padrão \texttt{INSERT INTO ... VALUES ...} seguidos de \texttt{ALTER TABLE ... ALTER COLUMN ... RESTART WITH ...}. Todos os 12 scripts modulares foram validados em sessões independentes do PostgreSQL 16.16 (simulando abas separadas no pgAdmin 4), sem qualquer erro, carregando \textbf{709.972 registros} nas \textbf{43 tabelas} (22 tabelas com mais de 5.000 linhas, destacando-se: \texttt{tbl\_historico\_status\_inscricao}: 95.612; \texttt{tbl\_item\_financeiro}: 73.086; \texttt{tbl\_presenca}: 53.183; \texttt{tbl\_inscricao\_atividade}: 45.000; \texttt{tbl\_pagamento}: 45.000 -- sendo 24.639 cartão, 11.345 boleto e 9.016 institucional; \texttt{tbl\_aceite\_termo}: 45.000; \texttt{tbl\_inscricao}: 40.000; \texttt{tbl\_auditoria}: 35.000; \texttt{tbl\_vinculo\_institucional}: 28.000; \texttt{tbl\_credenciamento}: 25.190; \texttt{tbl\_pessoa}: 25.000; \texttt{tbl\_documento\_comprovacao}: 22.000; \texttt{tbl\_certificado}: 21.500; e \texttt{tbl\_autoria}: 20.000).
+
+A suíte \texttt{07\_testes\_integridade.sql} foi executada no PostgreSQL 16.16 para confirmar o bloqueio declarativo de todas as anomalias críticas (Tabela~\ref{tab:testes_int}).
+
+\begin{table}[H]
+\centering
+\caption{Validação prática das restrições declarativas no PostgreSQL 16.16 (\texttt{07\_testes\_integridade.sql}).}
+\label{tab:testes_int}
+\scriptsize
+\begin{tabular}{p{3.0cm}p{5.5cm}p{5.8cm}}
+\toprule
+\textbf{Caso de Teste} & \textbf{Cenário Anômalo Submetido} & \textbf{Resultado no PostgreSQL 16.16} \\
+\midrule
+E10-I1 / E10-U1 & Aceite sem inscrição válida (loop de pessoa removido em 3FN) & \textbf{BLOQUEADO:} \texttt{not-null constraint} em \texttt{ce\_inscricao}. \\
+E10-I2 (Corrigido) & Item financeiro da inscrição 1 apontando para atividade da inscrição 2 & \textbf{BLOQUEADO:} violação de \texttt{fk\_item\_insativ}. \\
+E10-B1 (Preservado) & Inscrição na edição 1 com categoria pertencente à edição 2 & \textbf{BLOQUEADO:} violação de \texttt{fk\_inscricao\_categoria}. \\
+E10-B2 (Preservado) & Certificado da edição 1 referenciando atividade da edição 2 & \textbf{BLOQUEADO:} violação de \texttt{fk\_certificado\_atividade}. \\
+Loop Cancelamento & Cancelamento da inscrição 1 ligado à atividade da inscrição 2 & \textbf{BLOQUEADO:} violação de \texttt{fk\_cancelamento\_insativ}. \\
+Especialização Disjunta & Pagamento \texttt{BOLETO} inserido em \texttt{tbl\_pagamento\_cartao} & \textbf{BLOQUEADO:} violação de \texttt{fk\_pagcartao\_pagamento}. \\
+Integridade 3FN País & Cadastro de pessoa com código de país inexistente (\texttt{'ZZ'}) & \textbf{BLOQUEADO:} violação de \texttt{fk\_pessoa\_pais}. \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =============================================================================
+\section{Consultas SQL Elaboradas (P2)}
+% =============================================================================
+Foram formuladas e validadas no PostgreSQL 16.16 exatamente \textbf{50 consultas distintas} em SQL ANSI portável, todas com retorno não vazio e zero erros de execução:
+\begin{itemize}
+\item \textbf{30 Consultas Intermediárias (Q01--Q30)} em \texttt{Marco 02/sql/02\_consultas\_intermediarias.sql}: todas envolvem entre 3 e 5 tabelas e empregam \texttt{JOIN}, \texttt{GROUP BY} e \texttt{COUNT} (além de funções de janela \texttt{WINDOW} em Q11, Q14 e Q15), cumprindo rigorosamente a Regra 7.
+\item \textbf{20 Consultas Avançadas (Q31--Q50)} em \texttt{Marco 02/sql/03\_consultas\_avancadas.sql}: todas envolvem entre 3 e 6 tabelas distintas e combinam \texttt{SUB-CONSULTAS} semanticamente relevantes (\texttt{EXISTS}, \texttt{NOT EXISTS}, \texttt{IN} e escalar \texttt{AVG}), \texttt{JOIN}, \texttt{GROUP BY} e \texttt{COUNT} (além de \texttt{WINDOW} em Q42), cumprindo rigorosamente a Regra 8.
+\end{itemize}
+
+A Tabela~\ref{tab:consultas_50} explicita individualmente, em atendimento pleno à Regra 9, a associação de cada uma das 50 consultas aos requisitos do sistema com sua respectiva justificativa. O Listing~\ref{lst:ex_queries} exibe exemplos representativos.
+
+\begin{longtable}{p{0.8cm}p{1.2cm}p{0.6cm}p{3.0cm}p{2.3cm}p{6.2cm}}
+\caption{Rastreabilidade individual das 50 consultas elaboradas (Q01--Q50) aos requisitos do EventOS (Regra 9).}
+\label{tab:consultas_50} \\
+\toprule
+\textbf{ID} & \textbf{Tipo} & \textbf{Tab.} & \textbf{Recursos SQL} & \textbf{Requisitos} & \textbf{Justificativa} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Tipo} & \textbf{Tab.} & \textbf{Recursos SQL} & \textbf{Requisitos} & \textbf{Justificativa} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Q01 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF1, RF5, RF26.i & \scriptsize Contabiliza o número de inscritos concluídos e o ticket médio por evento, ano e categoria em edições presenciais na Bahia. \\
+Q02 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF13, RF14, RF26.v & \scriptsize Apura a quantidade de pagamentos confirmados e a receita arrecadada via boleto bancário por edição e categoria de inscrição. \\
+Q03 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF8, RF26.xii & \scriptsize Lista os documentos comprobatórios pendentes de análise agrupados por edição, categoria e tipo de documento em edições de São Paulo. \\
+Q04 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF10, RF11, RF26.vii & \scriptsize Mede a ocupação ativa e a receita gerada em minicursos adicionais com capacidade limitada por edição. \\
+Q05 & Interm. & 5 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF16, RF26.xi & \scriptsize Apresenta a distribuição de inscrições concluídas por instituição e UF para participantes vinculados a instituições da região Nordeste. \\
+Q06 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF12, RF26.iv & \scriptsize Consolida os lançamentos e a receita de taxas de publicação não estornadas por evento e edição. \\
+Q07 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF18, RF19 & \scriptsize Contabiliza a quantidade de autores vinculados a artigos completos já publicados com cobertura financeira ativa por edição. \\
+Q08 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF20, RF21, RF26.x & \scriptsize Apura a quantidade de registros de presença via QRCODE de participantes credenciados nas edições do Rio de Janeiro. \\
+Q09 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF16, RF17, RF26.vi & \scriptsize Quantifica a utilização de benefícios institucionais e o total de descontos aplicados para instituições associadas à SBTC em Minas Gerais. \\
+Q10 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF9, RF25, RE4 & \scriptsize Monitora o volume de transições de status de inscrição para PAGA registradas por usuários administrativos ativos do perfil FINANCEIRO. \\
+Q11 & Interm. & 3 & \scriptsize JOIN, GROUP BY, COUNT, WINDOW & \scriptsize RF1, RF2, RF26.i & \scriptsize Ranqueia as edições co-localizadas (vinculadas a uma edição agregadora) pelo total de inscritos utilizando função de janela RANK(). \\
+Q12 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF3, RF4 & \scriptsize Totaliza associações à SBTC e soma de anuidades por região geográfica e tipo de associação para participantes brasileiros. \\
+Q13 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF6, RF7 & \scriptsize Compara a aderência e os valores médios de evento e associação SBTC por modalidade (incluindo COMBO) e faixa de preço. \\
+Q14 & Interm. & 3 & \scriptsize JOIN, GROUP BY, COUNT, WINDOW & \scriptsize RF26.ii & \scriptsize Calcula a evolução diária e acumulada de inscrições ao longo do período de vendas por modalidade de evento via janela cumulativa. \\
+Q15 & Interm. & 3 & \scriptsize JOIN, GROUP BY, COUNT, WINDOW & \scriptsize RF9, RF26.iii & \scriptsize Apura a quantidade e o percentual de inscrições pagas, pendentes e canceladas dentro de cada modalidade de evento. \\
+Q16 & Interm. & 3 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF13, RF14, RF26.v & \scriptsize Resume o volume e o faturamento de pagamentos via cartão de crédito agrupados por bandeira e número de parcelas. \\
+Q17 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF13, RF14, RF26.v & \scriptsize Contabiliza os pagamentos via boleto bancário e seus montantes por UF da edição e situação do pagamento. \\
+Q18 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF14, RF16, RF26.v & \scriptsize Consolida pagamentos institucionais (faturamento e nota de empenho) por tipo de instituição, UF e modalidade. \\
+Q19 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF15, RF26.iv & \scriptsize Analisa o impacto financeiro dos cancelamentos e reembolsos por UF da edição e faixa percentual da política aplicada. \\
+Q20 & Interm. & 3 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF22, RF26.ix & \scriptsize Contabiliza certificados válidos (não revogados) emitidos por UF da edição e tipo de certificado. \\
+Q21 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF23, RF30 & \scriptsize Mensura a taxa de aceite e recusa por termo e versão nas inscrições, garantindo rastreabilidade de consentimento LGPD. \\
+Q22 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF24 & \scriptsize Apresenta a composição das comissões organizadoras por papel desempenhado e modalidade de realização da edição. \\
+Q23 & Interm. & 3 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RE1 & \scriptsize Consolida os patrocínios captados, montante contratado e cortesias concedidas por cota e tipo de instituição patrocinadora. \\
+Q24 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RE2, RF11, RF29 & \scriptsize Monitora a demanda reprimida na lista de espera por tipo de atividade com capacidade limitada e situação na fila. \\
+Q25 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RE3, RF10 & \scriptsize Avalia a satisfação dos participantes por modalidade do evento e tipo de atividade com base nas notas submetidas. \\
+Q26 & Interm. & 3 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF25, RE4 & \scriptsize Audita o volume de operações administrativas por tabela monitorada, tipo de operação e perfil do usuário responsável. \\
+Q27 & Interm. & 3 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF2, RF5 & \scriptsize Quantifica as permissões de acesso a edições co-localizadas configuradas por categoria e UF da edição. \\
+Q28 & Interm. & 3 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF5, RF10 & \scriptsize Lista o número de atividades elegíveis para cada categoria de inscrição e tipo de atividade na programação. \\
+Q29 & Interm. & 5 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF3, RF16, RF26.xi & \scriptsize Contabiliza inscrições de participantes estrangeiros agrupadas por país de origem, tipo de vínculo institucional e situação. \\
+Q30 & Interm. & 4 & \scriptsize JOIN, GROUP BY, COUNT & \scriptsize RF8, RE4, RF26.xii & \scriptsize Mede a produtividade da equipe administrativa na análise (aprovação/rejeição) de documentos comprobatórios por categoria. \\
+Q31 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF12, RF13, RF15, RF26.iv & \scriptsize Apura a receita líquida de pagamentos confirmados por edição desconsiderando inscrições que sofreram cancelamento. \\
+Q32 & Avanç. & 6 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF18, RF19, RF26.viii & \scriptsize Identifica trabalhos científicos aceitos que ainda não possuem cobertura financeira ativa vinculada a uma inscrição paga ou concluída. \\
+Q33 & Avanç. & 6 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF20, RF21, RF22, RF26.ix & \scriptsize Contabiliza por edição e categoria os participantes aptos à certificação (inscrição quitada, credenciamento e presença confirmados). \\
+Q34 & Avanç. & 4 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF10, RF11, RE2, RF29 & \scriptsize Lista atividades com vagas limitadas que possuem participantes aguardando na fila de espera e totaliza os matriculados ativos. \\
+Q35 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF16, RF17, RF26.vi & \scriptsize Concilia o uso de benefícios institucionais que efetivamente geraram lançamento de desconto não estornado nos itens financeiros. \\
+Q36 & Avanç. & 4 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF6, RF12, RF27 & \scriptsize Apura por edição e categoria as inscrições confirmadas cujo valor total supera a média geral das inscrições confirmadas no sistema. \\
+Q37 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF8, RF9, RF26.xii & \scriptsize Identifica inscrições em categorias que exigem comprovação documental e que ainda possuem documentos pendentes ou rejeitados. \\
+Q38 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RE1, RF13, RF26.iv & \scriptsize Soma o aporte de patrocínios das cotas DIAMANTE e OURO em edições com receita de inscrições já confirmada em pagamento. \\
+Q39 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RE3, RF10, RF21 & \scriptsize Calcula a média de avaliações positivas (nota >= 4) submetidas por participantes cuja presença foi validada via QRCODE. \\
+Q40 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF3, RF4, RF7, RF12 & \scriptsize Soma os itens financeiros não estornados cobrados de participantes que possuem vínculo de associação à SBTC registrado. \\
+Q41 & Avanç. & 3 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF1, RF2, RF26.i & \scriptsize Conta inscritos em edições co-localizadas cuja edição agregadora ocorre em modalidade presencial. \\
+Q42 & Avanç. & 3 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT, WINDOW & \scriptsize RF13, RF14, RF26.v & \scriptsize Analisa pagamentos confirmados de inscrições que tiveram pelo menos uma tentativa anterior recusada ou expirada, com ranking por UF. \\
+Q43 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF18, RF19 & \scriptsize Contabiliza trabalhos publicados cujo autor correspondente possui vínculo com instituição associada à SBTC. \\
+Q44 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF24, RF22 & \scriptsize Quantifica membros da comissão organizadora por papel e UF que já receberam certificado válido na edição. \\
+Q45 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF23, RF30 & \scriptsize Contabiliza aceites de termos obrigatórios entre participantes ainda não anonimizados que possuem inscrição concluída. \\
+Q46 & Avanç. & 4 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF15, RE4, RF26.iv & \scriptsize Agrupa cancelamentos com valor de reembolso acima da média geral por perfil de usuário responsável e percentual de política. \\
+Q47 & Avanç. & 3 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF10, RF11, RF26.vii & \scriptsize Identifica tipos de eventos e atividades com ocupação de vagas acima da média geral do seu próprio tipo de atividade. \\
+Q48 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF5, RF6, RF7, RF27 & \scriptsize Apura a receita de inscrições em modalidades COMBO (nova associação ou renovação) por categoria e faixa de lote. \\
+Q49 & Avanç. & 4 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF25, RE4, RF30 & \scriptsize Correlaciona registros de auditoria executados por usuários administrativos que também atuaram como analistas de documentos. \\
+Q50 & Avanç. & 5 & \scriptsize SUB-CONSULTA, JOIN, GROUP BY, COUNT & \scriptsize RF14, RF16, RE1 & \scriptsize Soma pagamentos institucionais confirmados provenientes de instituições que também patrocinam edições de eventos. \\
+\end{longtable}
+
+\begin{lstlisting}[caption={Exemplos de consultas em SQL ANSI: intermediária com janela cumulativa (Q14) e avançada com anti-join (Q31).},label={lst:ex_queries}]
+-- Q14 (Intermediaria - RF26.ii: evolucao acumulada via WINDOW)
+SELECT ed.modalidade_evento, CAST(i.dt_inscricao AS DATE) AS data_inscricao,
+       COUNT(i.cp_id_inscricao) AS inscricoes_dia,
+       SUM(COUNT(i.cp_id_inscricao)) OVER (
+           PARTITION BY ed.modalidade_evento ORDER BY CAST(i.dt_inscricao AS DATE)
+       ) AS inscricoes_acumuladas
+FROM eventos.tbl_evento ev
+JOIN eventos.tbl_edicao_evento ed ON ed.ce_evento = ev.cp_id_evento
+JOIN eventos.tbl_inscricao i ON i.ce_edicao = ed.cp_id_edicao
+WHERE ed.ano_edicao = 2025
+GROUP BY ed.modalidade_evento, CAST(i.dt_inscricao AS DATE)
+ORDER BY ed.modalidade_evento, data_inscricao ASC;
+
+-- Q31 (Avancada - RF12, RF13, RF15, RF26.iv: receita liquida sem cancelamentos)
+SELECT ev.sg_evento, ed.cp_id_edicao, ed.ano_edicao, ed.uf_evento,
+       COUNT(pag.cp_id_pagamento) AS qtd_pagamentos,
+       SUM(pag.vl_pagamento) AS receita_liquida_confirmada
+FROM eventos.tbl_evento ev
+JOIN eventos.tbl_edicao_evento ed ON ed.ce_evento = ev.cp_id_evento
+JOIN eventos.tbl_inscricao i ON i.ce_edicao = ed.cp_id_edicao
+JOIN eventos.tbl_pagamento pag ON pag.ce_inscricao = i.cp_id_inscricao
+WHERE pag.status_pagamento = 'CONFIRMADO'
+  AND NOT EXISTS (SELECT 1 FROM eventos.tbl_cancelamento can
+                  WHERE can.ce_inscricao = i.cp_id_inscricao)
+GROUP BY ev.sg_evento, ed.cp_id_edicao, ed.ano_edicao, ed.uf_evento
+ORDER BY receita_liquida_confirmada DESC, ed.cp_id_edicao ASC;
+\end{lstlisting}
+
+% =============================================================================
+\section{Seleção, Complexidade e Planos de Otimização por Indexação (P3)}
+% =============================================================================
+\subsection{Seleção e Análise de Complexidade das 20 Consultas}
+Dentre as 50 consultas formuladas, selecionaram-se as \textbf{20 consultas principais} -- 10 intermediárias (\textbf{Q01 a Q10}) e 10 avançadas (\textbf{Q31 a Q40}) -- por atenderem aos relatórios gerenciais nucleares do requisito RF26 (itens i, iv, v, vi, vii, viii, ix, x, xi e xii) e operarem com múltiplas junções e subconsultas sobre as tabelas de maior volumetria do banco (\texttt{tbl\_historico\_status\_inscricao} com 95,6k linhas, \texttt{tbl\_item\_financeiro} com 73,1k, \texttt{tbl\_presenca} com 53,2k, \texttt{tbl\_pagamento} e \texttt{tbl\_inscricao\_atividade} com 45k, e \texttt{tbl\_inscricao} com 40k).
+
+A Tabela~\ref{tab:complexidade} descreve formalmente a complexidade de cada uma das 20 consultas quanto ao número de relações envolvidas, operadores relacionais, seletividade dos predicados, custo estimado pelo otimizador no Baseline e transição dos operadores de acesso (\texttt{Seq Scan} para \texttt{Index Scan} / \texttt{Index Only Scan} / \texttt{Bitmap Index Scan}) observada via \texttt{EXPLAIN ANALYZE}.
+
+\begin{longtable}{p{0.7cm}p{3.2cm}p{3.4cm}p{2.7cm}p{1.2cm}p{3.1cm}}
+\caption{Descrição da complexidade e transição de operadores das 20 consultas selecionadas (Baseline $\rightarrow$ Plano 3).}
+\label{tab:complexidade} \\
+\toprule
+\textbf{ID} & \textbf{Relações} & \textbf{Operadores / Estrutura} & \textbf{Seletividade} & \textbf{Custo Base} & \textbf{Scans (Base $\rightarrow$ P3)} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Relações} & \textbf{Operadores / Estrutura} & \textbf{Seletividade} & \textbf{Custo Base} & \textbf{Scans (Base $\rightarrow$ P3)} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Q01 & \scriptsize 4 tabelas (evento, edição, inscrição, categoria) & \scriptsize 3 JOINs + filtro composto (modalidade, UF, status) & \scriptsize Alta (UF BA + presencial + concluída \textasciitilde{}1\%) & 1189.8 & \scriptsize Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q02 & \scriptsize 4 tabelas (edição, inscrição, categoria, pagamento) & \scriptsize 3 JOINs + agregação SUM/COUNT em 45k pags. & \scriptsize Média (CONFIRMADO + BOLETO \textasciitilde{}17\%) & 2721.9 & \scriptsize Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q03 & \scriptsize 4 tabelas (edição, inscrição, categoria, documento) & \scriptsize 3 JOINs + filtro em 22k docs + UF SP & \scriptsize Alta (PENDENTE + UF SP \textasciitilde{}3\%) & 2084.5 & \scriptsize Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q04 & \scriptsize 4 tabelas (edição, atividade, insc\_ativ, inscrição) & \scriptsize 3 JOINs + filtro adicional/MINICURSO em 45k & \scriptsize Média-Alta (MINICURSO + ATIVO \textasciitilde{}10\%) & 2164.4 & \scriptsize Index Only Scan, Seq Scan $\rightarrow$ Bitmap Heap Scan, Bitmap Index Scan, Index Only Scan, Seq Scan \\
+Q05 & \scriptsize 5 tabelas (uf, instituição, vínculo, pessoa, inscrição) & \scriptsize 4 JOINs em cadeia (28k vínculos x 40k insc.) & \scriptsize Média (região NORDESTE + CONCLUÍDA) & 3317.6 & \scriptsize Index Only Scan, Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q06 & \scriptsize 4 tabelas (evento, edição, inscrição, item\_fin) & \scriptsize 3 JOINs + varredura de 73k itens financeiros & \scriptsize Alta (TAXA\_PUBLICACAO \textasciitilde{}5\%) & 3732.5 & \scriptsize Index Only Scan, Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q07 & \scriptsize 4 tabelas (edição, trabalho, autoria, cobertura) & \scriptsize 3 JOINs (8k trabalhos x 20k autorias x 7,2k cob.) & \scriptsize Alta (ARTIGO\_COMPLETO + PUBLICADO) & 676.2 & \scriptsize Index Only Scan, Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q08 & \scriptsize 4 tabelas (edição, inscrição, credenc., presença) & \scriptsize 3 JOINs sobre 53k presenças e 25k credenc. & \scriptsize Alta (UF RJ + QRCODE \textasciitilde{}3\%) & 2509.4 & \scriptsize Index Scan, Seq Scan $\rightarrow$ Index Only Scan \\
+Q09 & \scriptsize 4 tabelas (instituição, benefício, uso\_ben, inscrição) & \scriptsize 3 JOINs sobre 6k usos e 500 instituições & \scriptsize Alta (SBTC + UF MG \textasciitilde{}4\%) & 238.9 & \scriptsize Index Only Scan, Seq Scan $\rightarrow$ Bitmap Heap Scan, Bitmap Index Scan, Index Only Scan, Seq Scan \\
+Q10 & \scriptsize 4 tabelas (edição, inscrição, histórico, usuario\_admin) & \scriptsize 3 JOINs sobre maior tabela (95,6k históricos) & \scriptsize Média-Alta (FINANCEIRO + PAGA \textasciitilde{}7\%) & 3423.8 & \scriptsize Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q31 & \scriptsize 5 tabelas (evento, edição, insc., pagamento + NOT EXISTS) & \scriptsize 3 JOINs + Anti-Join (45k pags. x 6k canc.) & \scriptsize Baixa (CONFIRMADO \textasciitilde{}65\% dos pags.) & 4134.4 & \scriptsize Seq Scan $\rightarrow$ Seq Scan \\
+Q32 & \scriptsize 6 tabelas (edição, trabalho, autoria, pessoa + NOT EXISTS) & \scriptsize 3 JOINs + Anti-Join composto + COUNT DISTINCT & \scriptsize Média (status ACEITO \textasciitilde{}38\% de 8k) & 3350.9 & \scriptsize Index Only Scan, Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q33 & \scriptsize 6 tabelas (edição, insc., cat., pessoa + 2x EXISTS) & \scriptsize 3 JOINs + 2 Semi-Joins (25k cred. e 53k pres.) & \scriptsize Baixa (PAGA/CONCLUÍDA \textasciitilde{}70\% de 40k) & 5125.9 & \scriptsize Index Only Scan, Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q34 & \scriptsize 4 tabelas (edição, atividade, insc\_ativ + EXISTS) & \scriptsize 2 JOINs + Semi-Join (45k mat. x 8k espera) & \scriptsize Alta (AGUARDANDO em atividades cheias) & 1966.3 & \scriptsize Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q35 & \scriptsize 5 tabelas (inst., benefício, uso\_ben, insc. + EXISTS) & \scriptsize 3 JOINs + Semi-Join em 73k itens financeiros & \scriptsize Alta (DESCONTO\_BENEFICIO \textasciitilde{}8\% de 73k) & 2478.1 & \scriptsize Index Only Scan, Seq Scan $\rightarrow$ Index Only Scan, Index Scan, Seq Scan \\
+Q36 & \scriptsize 4 tabelas (edição, inscrição, categoria, preço + AVG) & \scriptsize 3 JOINs + Subconsulta Escalar (AVG global) & \scriptsize Média (\textasciitilde{}35\% acima da média geral) & 2821.4 & \scriptsize Seq Scan $\rightarrow$ Bitmap Heap Scan, Bitmap Index Scan, Seq Scan \\
+Q37 & \scriptsize 5 tabelas (edição, insc., cat., pessoa + EXISTS) & \scriptsize 3 JOINs + Semi-Join em 22k documentos & \scriptsize Média (PENDENTE/REJEITADO \textasciitilde{}40\% docs) & 3219.8 & \scriptsize Index Only Scan, Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q38 & \scriptsize 5 tabelas (edição, patrocínio, inst. + IN agregado) & \scriptsize 2 JOINs + Subconsulta IN com GROUP BY/HAVING & \scriptsize Média (DIAMANTE/OURO + 45k pags.) & 2924.0 & \scriptsize Seq Scan $\rightarrow$ Seq Scan \\
+Q39 & \scriptsize 5 tabelas (edição, ativ., insc\_ativ, avaliação + EXISTS) & \scriptsize 3 JOINs + Semi-Join em 53k presenças QRCODE & \scriptsize Média (nota >= 4 \textasciitilde{}40\% de 18k aval.) & 3038.2 & \scriptsize Seq Scan $\rightarrow$ Index Only Scan, Seq Scan \\
+Q40 & \scriptsize 5 tabelas (pessoa, insc., edição, item\_fin + EXISTS) & \scriptsize 3 JOINs (73k itens x 40k insc.) + Semi-Join 12k & \scriptsize Baixa (ind\_estornado = FALSE \textasciitilde{}92\%) & 5087.2 & \scriptsize Seq Scan $\rightarrow$ Seq Scan \\
+\end{longtable}
+
+\subsection{Os Três Planos de Otimização Utilizando Indexação}
+Em conformidade estrita com o \textbf{Barema Atualizado} (P3[Q1]), foram elaborados \textbf{três planos distintos de otimização baseados em indexação B-Tree} usando sintaxe SQL portável (\texttt{CREATE INDEX idx\_... ON eventos.tbl\_... (...);}), avaliados isoladamente frente ao \textbf{Baseline} (esquema normalizado contendo exclusivamente índices implícitos de \texttt{PRIMARY KEY} e \texttt{UNIQUE}, sem índices secundários de otimização). Entre a avaliação de cada plano, todos os índices do plano anterior são removidos por scripts dedicados (\texttt{04b}, \texttt{05b} e \texttt{06b}) garantindo independência experimental:
+
+\begin{enumerate}
+\item \textbf{Plano 1 -- Indexação Simples em Chaves Estrangeiras} (\texttt{04\_otimizacao\_plano1\_indices\_fk.sql}): Cria 28 índices B-Tree de coluna única exclusivamente sobre as chaves estrangeiras (\texttt{ce\_*}) usadas nos \texttt{JOIN}s e subconsultas das 20 consultas. No PostgreSQL~\cite{pgdoc}, chaves estrangeiras não recebem índice automático; este plano investiga até que ponto a indexação isolada de FKs acelera junções por \textit{Nested Loop} e \textit{Semi-Joins}.
+\item \textbf{Plano 2 -- Indexação em FKs + Colunas de Filtragem \texttt{WHERE}} (\texttt{05\_otimizacao\_plano2\_indices\_filtros.sql}): Cria 47 índices B-Tree de coluna única combinando as FKs críticas com atributos de filtragem (\texttt{uf\_evento}, \texttt{modalidade\_evento}, \texttt{status\_inscricao}, \texttt{status\_pagamento}, \texttt{tp\_pagamento}, \texttt{status\_documento}, \texttt{tp\_item}, \texttt{status\_espera}, \texttt{nr\_nota}, etc.). O objetivo é habilitar \textit{Bitmap Index Scans} e interseções \textit{BitmapAnd} diretamente sobre os predicados seletivos.
+\item \textbf{Plano 3 -- Indexação Composta e de Cobertura} (\texttt{06\_otimizacao\_plano3\_indices\_compostos.sql}): Substitui os índices simples por 33 índices B-Tree multi-coluna cuidadosamente ordenados pelo princípio do prefixo mais seletivo \texttt{(predicado\_igualdade, chave\_juncao, colunas\_projetadas\_ou\_agregadas)}. Essa estrutura reduz drasticamente o número de páginas visitadas e permite que o PostgreSQL execute \textbf{Index-Only Scans} após \texttt{VACUUM ANALYZE}, eliminando acessos aleatórios à heap (Listing~\ref{lst:planos_idx}).
+\end{enumerate}
+
+\begin{lstlisting}[caption={Exemplos dos índices de cobertura criados no Plano 3 (\texttt{06\_otimizacao\_plano3\_indices\_compostos.sql}).},label={lst:planos_idx}]
+-- Plano 3: Indices compostos e de cobertura (habilitam Index-Only Scans)
+CREATE INDEX idx_p3_edicao_uf_mod_cob
+    ON eventos.tbl_edicao_evento (uf_evento, modalidade_evento, cp_id_edicao, ce_evento, ano_edicao, cidade_evento);
+CREATE INDEX idx_p3_inscricao_ed_st_cob
+    ON eventos.tbl_inscricao (ce_edicao, status_inscricao, cp_id_inscricao, ce_categoria, vl_total_inscricao);
+CREATE INDEX idx_p3_doc_st_ins_tp
+    ON eventos.tbl_documento_comprovacao (status_documento, ce_inscricao, tp_documento, cp_id_documento);
+CREATE INDEX idx_p3_item_tp_est_ins_vl
+    ON eventos.tbl_item_financeiro (tp_item, ind_estornado, ce_inscricao, vl_item, cp_id_item);
+CREATE INDEX idx_p3_pres_ins_orig_id
+    ON eventos.tbl_presenca (ce_inscricao, tp_origem_registro, cp_id_presenca);
+CREATE INDEX idx_p3_esp_st_at
+    ON eventos.tbl_lista_espera (status_espera, ce_atividade);
+\end{lstlisting}
+
+% =============================================================================
+\section{Análise Experimental de Desempenho (P3)}
+% =============================================================================
+\subsection{Protocolo Experimental}
+Os experimentos foram conduzidos em instância dedicada do \textbf{PostgreSQL 16.16} (\texttt{shared\_buffers=256MB}, \texttt{work\_mem=16MB}, \texttt{maintenance\_work\_mem=128MB}) sobre a base normalizada de 709.972 registros. Para cada um dos quatro cenários (Baseline, Plano 1, Plano 2 e Plano 3), executou-se \texttt{VACUUM ANALYZE} integral (atualizando estatísticas do planejador e mapas de visibilidade), seguido de 2 execuções de aquecimento por consulta e \textbf{20 execuções cronometradas reais} via \texttt{EXPLAIN (ANALYZE, FORMAT JSON)}, totalizando \textbf{1.600 medições reais} registradas integralmente em \texttt{Marco 02/Docs/resultados\_benchmark\_tempos.txt}. A comparação adota o \textit{speedup médio} ($\bar{S} = \bar{t}_{\text{base}} / \bar{t}_{\text{plano}}$) e o \textit{desvio padrão amostral} ($s$).
+
+\subsection{Resultados Comparativos e Discussão Técnica}
+A Tabela~\ref{tab:benchmark} consolida as métricas de tempo médio, desvio padrão e speedup médio de todas as 20 consultas nos quatro cenários, complementadas pelas Figuras~\ref{fig:sp_inter}, \ref{fig:sp_avanc} e \ref{fig:comp_planos}.
+
+\begin{table}[H]
+\centering
+\caption{Desempenho real (20 execuções por consulta/plano no PostgreSQL 16.16): Tempo Médio (ms), Desvio Padrão (DP) e Speedup.}
+\label{tab:benchmark}
+\scriptsize
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{llrrrrrrrrrrr}
+\toprule
+ & & \multicolumn{2}{c}{\textbf{Baseline}} & \multicolumn{3}{c}{\textbf{Plano 1 (FKs)}} & \multicolumn{3}{c}{\textbf{Plano 2 (FKs+Filtros)}} & \multicolumn{3}{c}{\textbf{Plano 3 (Compostos)}} \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-7}\cmidrule(lr){8-10}\cmidrule(lr){11-13}
+\textbf{Query} & \textbf{Tipo} & \textbf{ms} & \textbf{DP} & \textbf{ms} & \textbf{DP} & \textbf{Speedup} & \textbf{ms} & \textbf{DP} & \textbf{Speedup} & \textbf{ms} & \textbf{DP} & \textbf{Speedup} \\
+\midrule
+Q01 & Interm. & 13.37 & 0.34 & 14.28 & 0.91 & 0.94x & 7.15 & 0.46 & 1.87x & 0.67 & 0.11 & \textbf{19.86x} \\
+Q02 & Interm. & 35.34 & 1.54 & 38.71 & 1.80 & 0.91x & 27.18 & 1.12 & 1.30x & 22.04 & 1.36 & \textbf{1.60x} \\
+Q03 & Interm. & 23.81 & 0.50 & 26.53 & 1.18 & 0.90x & 17.45 & 0.94 & 1.36x & 4.06 & 0.31 & \textbf{5.86x} \\
+Q04 & Interm. & 20.37 & 0.47 & 26.90 & 2.84 & 0.76x & 24.45 & 1.73 & 0.83x & 8.76 & 0.42 & \textbf{2.33x} \\
+Q05 & Interm. & 39.30 & 1.24 & 36.15 & 2.44 & 1.09x & 27.08 & 3.51 & 1.45x & 28.00 & 0.83 & \textbf{1.40x} \\
+Q06 & Interm. & 27.14 & 0.46 & 45.68 & 2.52 & 0.59x & 15.06 & 0.37 & 1.80x & 14.68 & 0.40 & \textbf{1.85x} \\
+Q07 & Interm. & 6.53 & 0.58 & 6.38 & 0.39 & 1.02x & 4.58 & 0.30 & 1.43x & 4.00 & 0.20 & \textbf{1.63x} \\
+Q08 & Interm. & 23.08 & 0.63 & 23.43 & 1.26 & 0.98x & 23.54 & 0.32 & 0.98x & 6.44 & 0.29 & \textbf{3.59x} \\
+Q09 & Interm. & 2.51 & 0.20 & 0.95 & 0.13 & 2.64x & 1.00 & 0.21 & 2.49x & 0.99 & 0.29 & \textbf{2.53x} \\
+Q10 & Interm. & 37.21 & 1.09 & 40.23 & 3.26 & 0.92x & 27.73 & 0.70 & 1.34x & 16.80 & 0.53 & \textbf{2.22x} \\
+Q31 & Avanç. & 59.76 & 1.63 & 71.56 & 3.16 & 0.84x & 60.23 & 1.08 & 0.99x & 65.60 & 7.23 & \textbf{0.91x} \\
+Q32 & Avanç. & 36.22 & 2.37 & 39.97 & 2.41 & 0.91x & 33.79 & 0.47 & 1.07x & 33.38 & 0.76 & \textbf{1.09x} \\
+Q33 & Avanç. & 91.97 & 4.60 & 102.39 & 6.66 & 0.90x & 88.04 & 2.81 & 1.04x & 88.35 & 3.76 & \textbf{1.04x} \\
+Q34 & Avanç. & 17.19 & 1.43 & 4.59 & 0.58 & 3.75x & 2.46 & 0.28 & 6.98x & 1.46 & 0.17 & \textbf{11.77x} \\
+Q35 & Avanç. & 47.13 & 2.02 & 22.31 & 2.69 & 2.11x & 16.99 & 0.53 & 2.77x & 15.28 & 0.30 & \textbf{3.09x} \\
+Q36 & Avanç. & 49.38 & 2.33 & 51.92 & 2.56 & 0.95x & 36.85 & 0.94 & 1.34x & 35.02 & 0.33 & \textbf{1.41x} \\
+Q37 & Avanç. & 47.89 & 1.46 & 47.63 & 2.67 & 1.01x & 32.09 & 0.51 & 1.49x & 31.81 & 0.87 & \textbf{1.51x} \\
+Q38 & Avanç. & 52.64 & 2.46 & 52.48 & 2.61 & 1.00x & 45.55 & 1.69 & 1.16x & 44.55 & 0.69 & \textbf{1.18x} \\
+Q39 & Avanç. & 44.66 & 1.85 & 42.20 & 1.95 & 1.06x & 29.67 & 0.68 & 1.51x & 26.41 & 1.09 & \textbf{1.69x} \\
+Q40 & Avanç. & 129.71 & 5.02 & 131.28 & 6.58 & 0.99x & 112.42 & 9.33 & 1.15x & 108.44 & 3.74 & \textbf{1.20x} \\
+\midrule
+\textbf{Média Interm.} & -- & \textbf{22.86} & 0.70 & \textbf{25.92} & 1.67 & \textbf{1.07x} & \textbf{17.52} & 0.97 & \textbf{1.49x} & \textbf{10.64} & 0.47 & \textbf{4.29x} \\
+\textbf{Média Avanç.} & -- & \textbf{57.65} & 2.52 & \textbf{56.63} & 3.19 & \textbf{1.35x} & \textbf{45.81} & 1.83 & \textbf{1.95x} & \textbf{45.03} & 1.90 & \textbf{2.49x} \\
+\textbf{Média Geral} & -- & \textbf{40.26} & 1.61 & \textbf{41.28} & 2.43 & \textbf{1.21x} & \textbf{31.67} & 1.40 & \textbf{1.72x} & \textbf{27.84} & 1.18 & \textbf{3.39x} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Síntese comparativa de Speedup Médio e Desvio Padrão (DP) de cada plano de indexação frente ao Baseline.}
+\label{tab:sintese_speedup}
+\scriptsize
+\begin{tabular}{lrrr}
+\toprule
+\textbf{Grupo de Consultas} & \textbf{Plano 1 (FKs)} & \textbf{Plano 2 (FKs+Filtros)} & \textbf{Plano 3 (Compostos/Cobertura)} \\
+\midrule
+Intermediárias (Q01--Q10) & 1,07x $\pm$ 0,57 & 1,49x $\pm$ 0,47 & \textbf{4,29x $\pm$ 5,63} \\
+Avançadas (Q31--Q40)      & 1,35x $\pm$ 0,92 & 1,95x $\pm$ 1,84 & \textbf{2,49x $\pm$ 3,32} \\
+\midrule
+\textbf{Geral (20 Consultas)} & \textbf{1,21x $\pm$ 0,76} & \textbf{1,72x $\pm$ 1,33} & \textbf{3,39x $\pm$ 4,59} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figuras/fig_speedup_intermediarias.png}
+\caption{Speedup médio (com barras de desvio padrão) das consultas intermediárias (Q01--Q10) nos três planos de indexação em relação ao Baseline.}
+\label{fig:sp_inter}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figuras/fig_speedup_avancadas.png}
+\caption{Speedup médio (com barras de desvio padrão) das consultas avançadas (Q31--Q40) nos três planos de indexação em relação ao Baseline.}
+\label{fig:sp_avanc}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.96\textwidth]{figuras/fig_comparativo_planos.png}
+\caption{Visão consolidada por grupo (Intermediárias, Avançadas e Geral): (a) redução do tempo médio de execução (ms); (b) evolução do speedup médio nos três planos.}
+\label{fig:comp_planos}
+\end{figure}
+
+A análise dos planos reais de execução e dos desvios padrão dos speedups entre consultas (Geral: Plano 1 = 1,21x $\pm$ 0,76; Plano 2 = 1,72x $\pm$ 1,33; Plano 3 = 3,39x $\pm$ 4,59) revela quatro conclusões tecnicamente relevantes sobre o otimizador baseado em custos do PostgreSQL:
+
+\begin{enumerate}
+\item \textbf{Limitação da indexação isolada de FKs (Plano 1 -- 1,21x):} Criar índices apenas sobre chaves estrangeiras trouxe ganhos expressivos quando a tabela externa já era pequena e direcionava um \textit{Nested Loop} ou \textit{Semi-Join} seletivo (\textbf{Q34: 3,75x}, \textbf{Q09: 2,64x}, \textbf{Q35: 2,11x}). Contudo, em consultas cujos filtros iniciais recaem sobre atributos não indexados (ex.: \texttt{uf\_evento}, \texttt{status\_documento}, \texttt{tp\_item}), o planejador manteve \texttt{Seq Scan} nas tabelas maiores ou incorreu em leve sobrecarga de planejamento/leitura aleatória (ex.: Q04 e Q06), confirmando que indexar FKs sem considerar predicados \texttt{WHERE} é insuficiente.
+\item \textbf{Efeito dos índices de filtragem e \textit{Bitmap Scans} (Plano 2 -- 1,72x):} Ao indexar colunas de filtro seletivo em conjunto com as FKs, o tempo médio geral caiu de 40,26~ms para 31,67~ms, com ganhos consistentes em 18 das 20 consultas (destaque para \textbf{Q34: 6,98x}, \textbf{Q35: 2,77x}, \textbf{Q09: 2,49x}, \textbf{Q01: 1,87x}, \textbf{Q06: 1,80x} e \textbf{Q39: 1,51x}). O otimizador passou a combinar índices via \texttt{Bitmap Index Scan} e \texttt{BitmapAnd}, reduzindo as páginas da heap efetivamente lidas.
+\item \textbf{Superioridade dos índices compostos e de cobertura (Plano 3 -- 3,39x):} O Plano 3 proporcionou a maior redução de latência (tempo médio geral reduzido para 27,84~ms e nas intermediárias de 22,86~ms para 10,64~ms, speedup médio de \textbf{4,29x} nas intermediárias e \textbf{2,49x} nas avançadas). Os picos ocorreram nas consultas de alta seletividade combinada onde o PostgreSQL ativou \textbf{Index-Only Scans}: \textbf{Q01 (19,86x)}, caindo de 13,37~ms para 0,67~ms; \textbf{Q34 (11,77x)}, de 17,19~ms para 1,46~ms; \textbf{Q03 (5,86x)}, de 23,81~ms para 4,06~ms; \textbf{Q08 (3,59x)}, de 23,08~ms para 6,44~ms; \textbf{Q35 (3,09x)}; \textbf{Q09 (2,53x)}; \textbf{Q04 (2,33x)}; e \textbf{Q10 (2,22x)}. Os desvios padrão individuais mantiveram-se baixos na quase totalidade das medições, confirmando estabilidade estatística.
+\item \textbf{Fronteira de seletividade em agregações amplas (Q31, Q32, Q33, Q38 e Q40):} Consultas analíticas que varrem fração majoritária das maiores tabelas -- como Q31 (\texttt{CONFIRMADO} $\approx$ 65\% de 45k pagamentos), Q33 (\texttt{PAGA/CONCLUIDA} $\approx$ 70\% de 40k inscrições) e Q40 (\texttt{ind\_estornado = FALSE} $\approx$ 92\% de 73k itens) -- apresentaram speedups entre 0,91x e 1,20x mesmo no Plano 3. Esse comportamento reflete fielmente a teoria de bancos de dados: acima de 25\%--30\% de seletividade, o custo de varredura sequencial com \texttt{Hash Join} é menor do que múltiplos acessos via árvore B+, demonstrando que índices secundários não substituem particionamento ou visões materializadas em cargas puramente OLAP de baixa seletividade.
+\end{enumerate}
+
+% =============================================================================
+\section{Anexos e Guia de Reprodução (PostgreSQL + pgAdmin 4)}
+% =============================================================================
+Todos os artefatos do Marco 2 estão organizados de forma pública e autocontida na pasta \texttt{Marco 02/} do repositório (\url{https://github.com/Avila-Atila/mata60}), exigindo \textbf{exclusivamente PostgreSQL (16, 17 ou 18) e pgAdmin 4} (Regras 2, 5 e 6):
+\begin{itemize}
+\item \texttt{Marco 02/Modelagem/}: arquivos nativos \texttt{.brM3} e imagens PNG em alta resolução dos modelos Conceitual (Módulos 1--3) e Lógico (Módulos 1--3 e Completo das 43 tabelas), gerados no BrModelo 3.31.
+\item \texttt{Marco 02/sql/01\_ddl\_00\_schema.sql} a \texttt{01\_ddl\_11\_auditoria.sql} (e \texttt{01\_ddl\_completo.sql}): scripts DDL modulares e unificado em SQL ANSI.
+\item \texttt{Marco 02/sql/02\_dml\_povoamento.sql} e \texttt{Marco 02/eventOs\_backup.sql}: carga de 709.972 registros em SQL ANSI puro (\texttt{INSERT INTO ... VALUES} + \texttt{ALTER TABLE ... RESTART WITH}).
+\item \texttt{Marco 02/sql/02\_consultas\_intermediarias.sql} e \texttt{03\_consultas\_avancadas.sql}: as 50 consultas validadas.
+\item \texttt{Marco 02/sql/04\_*}, \texttt{05\_*}, \texttt{06\_*} (e scripts de limpeza \texttt{04b}, \texttt{05b}, \texttt{06b}): os 3 planos de indexação.
+\item \texttt{Marco 02/sql/07\_testes\_integridade.sql}: verificação declarativa de integridade (E10-I1 a E10-B2 e novos loops).
+\item \texttt{Marco 02/Docs/resultados\_benchmark\_tempos.txt}: log integral das 1.600 execuções cronometradas.
+\end{itemize}
+
+\textbf{Passo a passo para reprodução no pgAdmin 4 ou \texttt{psql}:}
+\begin{enumerate}
+\item Criar um banco de dados vazio no PostgreSQL 16/17/18 (ex.: \texttt{CREATE DATABASE eventos;}).
+\item \textbf{Rota Modular:} abrir a \textit{Query Tool} no pgAdmin 4 e executar, em ordem, \texttt{01\_ddl\_00\_schema.sql} até \texttt{01\_ddl\_11\_auditoria.sql} (cada arquivo é autossuficiente com prefixo \texttt{eventos.}) e, em seguida, \texttt{02\_dml\_povoamento.sql}. \textbf{Rota Unificada:} executar diretamente \texttt{Marco 02/eventOs\_backup.sql} (contém DDL + DML em SQL ANSI puro).
+\item Executar \texttt{VACUUM ANALYZE;} e validar as 50 consultas em \texttt{02\_consultas\_intermediarias.sql} e \texttt{03\_consultas\_avancadas.sql} no estado Baseline.
+\item Para reproduzir os 3 planos de otimização, aplicar \texttt{04\_otimizacao\_plano1\_indices\_fk.sql}, executar \texttt{VACUUM ANALYZE;} e medir com \texttt{EXPLAIN ANALYZE}; em seguida remover com \texttt{04b\_drop\_plano1\_indices.sql} e repetir o processo para os Planos 2 (\texttt{05\_*} / \texttt{05b\_*}) e 3 (\texttt{06\_*} / \texttt{06b\_*}).
+\end{enumerate}
+
+% =============================================================================
+\section{Considerações Finais}
+% =============================================================================
+A readequação conduzida no Marco 2 elevou substancialmente o rigor técnico, teórico e operacional do banco de dados \textbf{EventOS}. Todas as fragilidades apontadas no Marco 1 foram sanadas de maneira comprovável: as modelagens conceitual (Peter Chen) e lógica foram reconstruídas nativamente no BrModelo 3.31; as violações de 1FN, 3FN e loops de integridade referencial foram eliminadas preservando os fechamentos de edição e a especialização disjunta de pagamentos; todos os artefatos passaram a obedecer estritamente ao padrão SQL ANSI (ISO/IEC 9075) reproduzível apenas com PostgreSQL e pgAdmin 4; todas as 50 consultas foram validadas com rastreabilidade individual; e o estudo empírico de 1.600 execuções reais de \texttt{EXPLAIN ANALYZE} demonstrou de forma transparente tanto o elevado potencial de índices compostos de cobertura (speedup médio de 3,39x, com picos de até 19,86x) quanto os limites teóricos da indexação B-Tree em consultas analíticas de baixa seletividade.
+
+\begin{thebibliography}{9}
+\bibitem{chen1976}
+CHEN, P. P.-S. The Entity-Relationship Model -- Toward a Unified View of Data. \emph{ACM Transactions on Database Systems (TODS)}, v. 1, n. 1, p. 9--36, 1976.
+
+\bibitem{elmasri2016}
+ELMASRI, R.; NAVATHE, S. B. \emph{Fundamentals of Database Systems}. 7th ed. Boston: Pearson, 2016.
+
+\bibitem{silberschatz2020}
+SILBERSCHATZ, A.; KORTH, H. F.; SUDARSHAN, S. \emph{Database System Concepts}. 7th ed. New York: McGraw-Hill, 2020.
+
+\bibitem{iso9075}
+ISO/IEC 9075. \emph{Information technology -- Database languages -- SQL}. International Organization for Standardization, 2023.
+
+\bibitem{pgdoc}
+POSTGRESQL GLOBAL DEVELOPMENT GROUP. \emph{PostgreSQL 16 Documentation: Indexes and Performance Tips}. Disponível em: \url{https://www.postgresql.org/docs/16/}. Acesso em: 2026.
+
+\bibitem{sbc}
+SOCIEDADE BRASILEIRA DE COMPUTAÇÃO (SBC). \emph{Modelos para Publicação de Artigos e Capítulos de Livros}. Disponível em: \url{https://www.sbc.org.br/documentos-da-sbc/}. Acesso em: 2026.
+\end{thebibliography}
+
+\end{document}

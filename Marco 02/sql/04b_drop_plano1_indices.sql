@@ -1,0 +1,30 @@
+-- Remocao dos indices criados em 04_otimizacao_plano1_indices_fk.sql (retorno ao Baseline)
+
+DROP INDEX eventos.idx_p1_edicao_evento;
+DROP INDEX eventos.idx_p1_inscricao_edicao;
+DROP INDEX eventos.idx_p1_inscricao_categoria;
+DROP INDEX eventos.idx_p1_inscricao_pessoa;
+DROP INDEX eventos.idx_p1_inscricao_preco;
+DROP INDEX eventos.idx_p1_pagamento_inscricao;
+DROP INDEX eventos.idx_p1_doc_inscricao;
+DROP INDEX eventos.idx_p1_atividade_edicao;
+DROP INDEX eventos.idx_p1_insativ_atividade;
+DROP INDEX eventos.idx_p1_insativ_inscricao;
+DROP INDEX eventos.idx_p1_vinculo_instituicao;
+DROP INDEX eventos.idx_p1_vinculo_pessoa;
+DROP INDEX eventos.idx_p1_instituicao_uf;
+DROP INDEX eventos.idx_p1_item_inscricao;
+DROP INDEX eventos.idx_p1_item_uso_beneficio;
+DROP INDEX eventos.idx_p1_trabalho_edicao;
+DROP INDEX eventos.idx_p1_cobertura_trabalho;
+DROP INDEX eventos.idx_p1_cobertura_inscricao;
+DROP INDEX eventos.idx_p1_presenca_inscricao;
+DROP INDEX eventos.idx_p1_beneficio_instituicao;
+DROP INDEX eventos.idx_p1_uso_beneficio;
+DROP INDEX eventos.idx_p1_hist_inscricao;
+DROP INDEX eventos.idx_p1_hist_usuario;
+DROP INDEX eventos.idx_p1_cancelamento_inscricao;
+DROP INDEX eventos.idx_p1_espera_atividade;
+DROP INDEX eventos.idx_p1_patrocinio_edicao;
+DROP INDEX eventos.idx_p1_patrocinio_instituicao;
+DROP INDEX eventos.idx_p1_associacao_pessoa;

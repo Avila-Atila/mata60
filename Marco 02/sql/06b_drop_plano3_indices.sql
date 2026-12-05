@@ -1,0 +1,35 @@
+-- Remocao dos indices criados em 06_otimizacao_plano3_indices_compostos.sql (retorno ao Baseline)
+
+DROP INDEX eventos.idx_p3_edicao_uf_mod_cob;
+DROP INDEX eventos.idx_p3_inscricao_ed_st_cob;
+DROP INDEX eventos.idx_p3_inscricao_st_vl_cob;
+DROP INDEX eventos.idx_p3_inscricao_pes_st_cob;
+DROP INDEX eventos.idx_p3_inscricao_cat_st_cob;
+DROP INDEX eventos.idx_p3_pag_st_tp_ins_vl;
+DROP INDEX eventos.idx_p3_pag_ins_st_vl;
+DROP INDEX eventos.idx_p3_doc_st_ins_tp;
+DROP INDEX eventos.idx_p3_doc_ins_st;
+DROP INDEX eventos.idx_p3_ativ_tp_adic_cob;
+DROP INDEX eventos.idx_p3_insativ_at_st_cob;
+DROP INDEX eventos.idx_p3_insativ_id_ins_at;
+DROP INDEX eventos.idx_p3_uf_regiao_cd;
+DROP INDEX eventos.idx_p3_inst_uf_sbtc_cob;
+DROP INDEX eventos.idx_p3_vinculo_inst_pes;
+DROP INDEX eventos.idx_p3_item_tp_est_ins_vl;
+DROP INDEX eventos.idx_p3_item_uso_tp_est;
+DROP INDEX eventos.idx_p3_item_ins_est_vl;
+DROP INDEX eventos.idx_p3_trab_st_tp_ed;
+DROP INDEX eventos.idx_p3_cob_tr_st_ins;
+DROP INDEX eventos.idx_p3_autoria_tr_pes;
+DROP INDEX eventos.idx_p3_pres_ins_orig_id;
+DROP INDEX eventos.idx_p3_pres_orig_ins_id;
+DROP INDEX eventos.idx_p3_ben_inst_tp;
+DROP INDEX eventos.idx_p3_uso_ben_ins_vl;
+DROP INDEX eventos.idx_p3_hist_st_usr_ins;
+DROP INDEX eventos.idx_p3_usr_perf_at_cob;
+DROP INDEX eventos.idx_p3_canc_ins;
+DROP INDEX eventos.idx_p3_esp_st_at;
+DROP INDEX eventos.idx_p3_cat_comp_id_nm;
+DROP INDEX eventos.idx_p3_pat_cota_ed_vl;
+DROP INDEX eventos.idx_p3_aval_nota_ia;
+DROP INDEX eventos.idx_p3_assoc_pes_fim;
